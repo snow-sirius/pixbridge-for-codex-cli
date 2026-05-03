@@ -1,10 +1,27 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
+ASSET_DIR = Path(__file__).resolve().parent.parent / "img"
+APP_ICON_PATH = ASSET_DIR / "logo.png"
+
+
+def load_app_icon() -> QIcon:
+    if APP_ICON_PATH.exists():
+        icon = QIcon(str(APP_ICON_PATH))
+        if not icon.isNull():
+            return icon
+    return create_tray_icon()
+
 
 def create_tray_icon() -> QIcon:
+    icon = load_app_icon()
+    if not icon.isNull():
+        return icon
+
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.GlobalColor.transparent)
 

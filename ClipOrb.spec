@@ -5,7 +5,7 @@ a = Analysis(
     ['D:\\codes\\202603\\tool12\\main.py'],
     pathex=['D:\\codes\\202603\\tool12'],
     binaries=[],
-    datas=[],
+    datas=[('D:\\codes\\202603\\tool12\\img\\\\logo.png', 'img')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,4 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=['D:\\codes\\202603\\tool12\\img\\logo.ico'],
 )

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 from .config import APP_NAME, AppConfig, ConfigStore
 from .floating_ball import FloatingBall
 from .hotkeys import DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY, PASTE_HOTKEY, normalize_hotkey_text
-from .icons import create_placeholder_pixmap, create_tray_icon
+from .icons import create_placeholder_pixmap, create_tray_icon, load_app_icon
 from .rule_prompt_dialog import RulePromptDialog
 from .rules import ACTION_ALWAYS, ACTION_NEVER, RuleStore, TargetRule
 from .settings_dialog import SettingsDialog
@@ -487,6 +487,7 @@ class ClipOrbController(QObject):
 def run() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setWindowIcon(load_app_icon())
     app.setQuitOnLastWindowClosed(False)
 
     if not QSystemTrayIcon.isSystemTrayAvailable():
