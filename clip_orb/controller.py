@@ -1,5 +1,6 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
 import os
 import subprocess
@@ -7,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, QTimer
+from PySide6.QtCore import QMimeData, QObject, QPoint, QTimer
 from PySide6.QtGui import QAction, QCursor, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
@@ -29,6 +30,18 @@ from .windows_integration import (
 )
 
 logger = logging.getLogger("clip_orb.controller")
+SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
+
+
+@dataclass(frozen=True)
+class ClipboardImageSource:
+    image: QImage
+    file_path: Path | None = None
+
+    def describe(self) -> str:
+        if self.file_path is None:
+            return "clipboard image data"
+        return f"clipboard file {self.file_path}"
 
 
 class ClipOrbController(QObject):
@@ -109,17 +122,17 @@ class ClipOrbController(QObject):
             logger.info("Clipboard change ignored because background monitoring is disabled")
             return
 
-        image = self._clipboard_image()
-        if image is None:
+        source = self._clipboard_image_source()
+        if source is None:
             logger.info("Clipboard change ignored because clipboard has no image")
             return
 
-        record = self.image_store.save_new_image(image, self.config)
+        record = self.image_store.save_new_image(source.image, self.config)
         if record is None:
             logger.info("Clipboard image save skipped or failed")
             return
 
-        logger.info("Clipboard image saved path=%s", record.path)
+        logger.info("Clipboard image saved source=%s path=%s", source.describe(), record.path)
         self._last_saved_record = record
         self.reload_history(select_path=record.path)
         if self._floating_ball_visible:
@@ -131,17 +144,17 @@ class ClipOrbController(QObject):
             logger.info("Global paste ignored because seamless mode is disabled")
             return
 
-        image = self._clipboard_image()
-        if image is None:
+        source = self._clipboard_image_source()
+        if source is None:
             logger.info("Global paste ignored because clipboard has no image")
             return
 
-        record = self.image_store.ensure_image_saved(image, self.config)
+        record = self.image_store.ensure_image_saved(source.image, self.config)
         if record is None:
             logger.info("Global paste ignored because ensure_image_saved returned no record")
             return
 
-        logger.info("Global paste using image path=%s", record.path)
+        logger.info("Global paste using source=%s managed_path=%s", source.describe(), record.path)
         self._last_saved_record = record
         target = ForegroundTargetResolver.current_target()
         if target is None:
@@ -371,9 +384,17 @@ class ClipOrbController(QObject):
     def _clear_clipboard_ignore(self) -> None:
         self._ignore_next_clipboard_change = False
 
-    def _clipboard_image(self) -> QImage | None:
+    def _clipboard_image_source(self) -> ClipboardImageSource | None:
         mime_data = self.clipboard.mimeData()
-        if mime_data is None or not mime_data.hasImage():
+        if mime_data is None:
+            logger.info("Clipboard probe: mime data is unavailable")
+            return None
+
+        file_source = self._clipboard_file_source(mime_data)
+        if file_source is not None:
+            return file_source
+
+        if not mime_data.hasImage():
             logger.info("Clipboard probe: no image in mime data")
             return None
 
@@ -385,7 +406,38 @@ class ClipOrbController(QObject):
                 return None
             image = pixmap.toImage()
         logger.info("Clipboard probe: image available size=%sx%s", image.width(), image.height())
-        return image if not image.isNull() else None
+        return ClipboardImageSource(image=image) if not image.isNull() else None
+
+    def _clipboard_file_source(self, mime_data: QMimeData) -> ClipboardImageSource | None:
+        if not mime_data.hasUrls():
+            return None
+
+        for url in mime_data.urls():
+            if not url.isLocalFile():
+                continue
+
+            file_path = Path(url.toLocalFile())
+            if file_path.suffix.lower() not in SUPPORTED_IMAGE_SUFFIXES:
+                continue
+            if not file_path.is_file():
+                logger.info("Clipboard probe: local image file missing path=%s", file_path)
+                continue
+
+            image = QImage(str(file_path))
+            if image.isNull():
+                logger.info("Clipboard probe: failed to load local image file path=%s", file_path)
+                continue
+
+            logger.info(
+                "Clipboard probe: local image file path=%s size=%sx%s",
+                file_path,
+                image.width(),
+                image.height(),
+            )
+            return ClipboardImageSource(image=image, file_path=file_path)
+
+        logger.info("Clipboard probe: urls present but no supported local image file found")
+        return None
 
     def _latest_saved_path(self) -> Path | None:
         if self._last_saved_record is not None and self._last_saved_record.path.exists():
