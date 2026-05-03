@@ -89,13 +89,20 @@ PixBridge includes:
 - PyInstaller
 - Windows clipboard and input integration
 
+## Current Limitations
+
+- Windows only
+- The current desktop UI text is Simplified Chinese
+- Text-target detection in seamless mode is heuristic-based and intentionally conservative
+
 ## Project Structure
 
 ```text
-tool12/
+PixBridge/
 ├─ main.py
 ├─ build_exe.bat
 ├─ requirements.txt
+├─ requirements-build.txt
 ├─ README.md
 ├─ README.zh-CN.md
 ├─ img/
@@ -131,10 +138,15 @@ Install dependencies:
 pip install -r requirements.txt
 ```
 
+Install build dependencies when packaging the executable:
+
+```powershell
+pip install -r requirements-build.txt
+```
+
 ## Run Locally
 
 ```powershell
-cd D:\codes\202603\tool12
 python main.py
 ```
 
@@ -143,13 +155,13 @@ python main.py
 Build the Windows executable with:
 
 ```powershell
-cd D:\codes\202603\tool12
 .\build_exe.bat
 ```
 
 The build script will:
 
 - package the app with `PyInstaller`
+- regenerate `img/logo.ico` from `img/logo.png`
 - embed the application icon
 - include the runtime image asset from `img/logo.png`
 
@@ -168,7 +180,8 @@ Implemented in the current version:
 - seamless-mode skip logic to avoid double paste when the original file path is still valid
 - fallback to the managed copy when the original file has been removed
 - unified icon usage from `img/logo.png`
+- Simplified Chinese desktop UI with English and Chinese documentation
 
 ## License
 
-No license file is included yet. Add one before public open-source distribution if you want others to reuse the code under explicit terms.
+This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for details.

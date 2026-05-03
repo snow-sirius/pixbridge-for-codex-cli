@@ -3,5 +3,16 @@ dist/
 __pycache__/
 clip_orb/__pycache__/
 *.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+*.log
+*.tmp
+.idea/
+.vscode/
+*.egg-info/
 .codex-write-test
 Thumbs.db

@@ -89,13 +89,20 @@ PixBridge 包含以下界面元素：
 - PyInstaller
 - Windows 剪贴板与输入集成
 
+## 当前限制
+
+- 仅支持 Windows
+- 当前桌面界面文本为简体中文
+- 无感模式中的文本目标判定基于启发式逻辑，并刻意偏保守
+
 ## 项目结构
 
 ```text
-tool12/
+PixBridge/
 ├─ main.py
 ├─ build_exe.bat
 ├─ requirements.txt
+├─ requirements-build.txt
 ├─ README.md
 ├─ README.zh-CN.md
 ├─ img/
@@ -131,10 +138,15 @@ tool12/
 pip install -r requirements.txt
 ```
 
+如果需要打包可执行文件，还需要安装构建依赖：
+
+```powershell
+pip install -r requirements-build.txt
+```
+
 ## 本地运行
 
 ```powershell
-cd D:\codes\202603\tool12
 python main.py
 ```
 
@@ -143,13 +155,13 @@ python main.py
 使用下面的命令打包 Windows 可执行文件：
 
 ```powershell
-cd D:\codes\202603\tool12
 .\build_exe.bat
 ```
 
 打包脚本会：
 
 - 使用 `PyInstaller` 打包程序
+- 从 `img/logo.png` 重新生成 `img/logo.ico`
 - 写入应用图标
 - 自动包含运行时使用的 `img/logo.png` 资源
 
@@ -168,8 +180,8 @@ dist\PixBridge.exe
 - 当原路径仍有效时跳过补贴，避免双重粘贴
 - 当原文件被删除时自动回退到托管副本路径
 - 从 `img/logo.png` 统一加载程序图标
+- 当前桌面界面为简体中文，并提供中英文 README
 
 ## 许可证
 
-当前仓库还没有附带许可证文件。  
-如果你准备公开发布并允许他人复用代码，建议补充明确的 `LICENSE`。
+本项目采用 MIT License 开源。详情请见 [LICENSE](./LICENSE)。
