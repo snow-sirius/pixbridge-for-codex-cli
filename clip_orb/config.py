@@ -1,10 +1,11 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .hotkeys import DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY, normalize_hotkey_text
 
 APP_NAME = "ClipOrb"
 APP_DATA_DIR = Path(os.getenv("APPDATA", Path.home())) / APP_NAME
@@ -16,10 +17,14 @@ DEFAULT_SAVE_DIR = Path.home() / "Pictures" / APP_NAME
 class AppConfig:
     save_dir: str = str(DEFAULT_SAVE_DIR)
     max_images: int = 20
-    floating_ball_visible: bool = True
+    show_floating_ball_on_startup: bool = False
     floating_ball_collapsed: bool = False
     floating_ball_x: int = 100
     floating_ball_y: int = 100
+    floating_ball_toggle_hotkey: str = DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY
+    launch_at_startup: bool = False
+    background_clipboard_monitoring: bool = True
+    seamless_mode_enabled: bool = True
 
 
 class ConfigStore:
@@ -44,8 +49,18 @@ class ConfigStore:
         for field_name, field_value in data.items():
             if hasattr(config, field_name):
                 setattr(config, field_name, field_value)
+            elif field_name == "floating_ball_visible":
+                config.show_floating_ball_on_startup = bool(field_value)
 
         config.max_images = max(1, min(int(config.max_images), 500))
+        config.show_floating_ball_on_startup = bool(config.show_floating_ball_on_startup)
+        config.floating_ball_collapsed = bool(config.floating_ball_collapsed)
+        config.floating_ball_toggle_hotkey = (
+            normalize_hotkey_text(str(config.floating_ball_toggle_hotkey)) or DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY
+        )
+        config.launch_at_startup = bool(config.launch_at_startup)
+        config.background_clipboard_monitoring = bool(config.background_clipboard_monitoring)
+        config.seamless_mode_enabled = bool(config.seamless_mode_enabled)
         return config
 
     def save(self, config: AppConfig) -> None:

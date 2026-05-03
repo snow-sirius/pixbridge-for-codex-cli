@@ -1,19 +1,34 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer
-from PySide6.QtGui import QAction, QGuiApplication, QImage, QPixmap
+from PySide6.QtCore import QObject, QPoint, QTimer
+from PySide6.QtGui import QAction, QCursor, QGuiApplication, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .config import APP_NAME, AppConfig, ConfigStore
 from .floating_ball import FloatingBall
+from .hotkeys import DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY, PASTE_HOTKEY, normalize_hotkey_text
 from .icons import create_placeholder_pixmap, create_tray_icon
+from .rule_prompt_dialog import RulePromptDialog
+from .rules import ACTION_ALWAYS, ACTION_NEVER, RuleStore, TargetRule
 from .settings_dialog import SettingsDialog
 from .storage import ImageRecord, ImageStore
+from .windows_integration import (
+    ForegroundTargetResolver,
+    KeyboardPasteMonitor,
+    PasteRequest,
+    StartupManager,
+    WindowsPasteBridge,
+    inject_text,
+)
+
+logger = logging.getLogger("clip_orb.controller")
 
 
 class ClipOrbController(QObject):
@@ -23,9 +38,16 @@ class ClipOrbController(QObject):
         self.config_store = ConfigStore()
         self.config = self.config_store.load()
         self.image_store = ImageStore()
+        self.rule_store = RuleStore()
         self.history: list[ImageRecord] = []
         self.history_index = -1
         self._ignore_next_clipboard_change = False
+        self._last_saved_record: ImageRecord | None = None
+        self._rule_prompt_open = False
+        self._rule_prompt_cooldowns: dict[tuple[str, str], float] = {}
+        self._floating_ball_visible = self.config.show_floating_ball_on_startup
+        self.startup_manager = StartupManager(self._startup_command())
+        self.config.launch_at_startup = self.startup_manager.is_enabled()
 
         self.floating_ball = FloatingBall()
         self.floating_ball.previous_requested.connect(self.show_previous)
@@ -43,7 +65,7 @@ class ClipOrbController(QObject):
         self.tray_icon.activated.connect(self._handle_tray_activated)
 
         self.toggle_ball_action = QAction("", self)
-        self.toggle_ball_action.triggered.connect(self.toggle_ball_visibility)
+        self.toggle_ball_action.triggered.connect(lambda: self.toggle_ball_visibility(False))
         self.settings_action = QAction("设置", self)
         self.settings_action.triggered.connect(self.open_settings)
         self.open_folder_action = QAction("打开图片目录", self)
@@ -63,34 +85,84 @@ class ClipOrbController(QObject):
         self.clipboard = QGuiApplication.clipboard()
         self.clipboard.dataChanged.connect(self.handle_clipboard_change)
 
+        self.keyboard_monitor = KeyboardPasteMonitor()
+        self.keyboard_monitor.ctrl_v_pressed.connect(self.handle_global_paste)
+        self.keyboard_monitor.hotkey_pressed.connect(self._handle_registered_hotkey)
+        self.keyboard_monitor.register_hotkey(PASTE_HOTKEY)
+        self._floating_ball_toggle_hotkey = self._normalize_toggle_hotkey(self.config.floating_ball_toggle_hotkey)
+        self.keyboard_monitor.register_hotkey(self._floating_ball_toggle_hotkey)
+        self.paste_bridge = WindowsPasteBridge(self._latest_saved_path)
+        self.paste_bridge.paste_requested.connect(self._handle_paste_request)
+        self.keyboard_monitor.start()
+
         self.reload_history()
         self._sync_visibility()
+        self.config_store.save(self.config)
 
     def handle_clipboard_change(self) -> None:
         if self._ignore_next_clipboard_change:
+            logger.info("Clipboard change ignored because app just wrote to clipboard")
             self._ignore_next_clipboard_change = False
             return
 
-        if not self.config.floating_ball_visible:
+        if not self.config.background_clipboard_monitoring:
+            logger.info("Clipboard change ignored because background monitoring is disabled")
             return
 
-        mime_data = self.clipboard.mimeData()
-        if mime_data is None or not mime_data.hasImage():
+        image = self._clipboard_image()
+        if image is None:
+            logger.info("Clipboard change ignored because clipboard has no image")
             return
 
-        image = self.clipboard.image()
-        if image.isNull():
-            pixmap = self.clipboard.pixmap()
-            if pixmap.isNull():
-                return
-            image = pixmap.toImage()
-
-        record = self.image_store.save_image(image, self.config)
+        record = self.image_store.save_new_image(image, self.config)
         if record is None:
+            logger.info("Clipboard image save skipped or failed")
             return
 
+        logger.info("Clipboard image saved path=%s", record.path)
+        self._last_saved_record = record
         self.reload_history(select_path=record.path)
-        self.floating_ball.show()
+        if self._floating_ball_visible:
+            self.floating_ball.show()
+
+    def handle_global_paste(self) -> None:
+        logger.info("handle_global_paste triggered seamless_enabled=%s", self.config.seamless_mode_enabled)
+        if not self.config.seamless_mode_enabled:
+            logger.info("Global paste ignored because seamless mode is disabled")
+            return
+
+        image = self._clipboard_image()
+        if image is None:
+            logger.info("Global paste ignored because clipboard has no image")
+            return
+
+        record = self.image_store.ensure_image_saved(image, self.config)
+        if record is None:
+            logger.info("Global paste ignored because ensure_image_saved returned no record")
+            return
+
+        logger.info("Global paste using image path=%s", record.path)
+        self._last_saved_record = record
+        target = ForegroundTargetResolver.current_target()
+        if target is None:
+            logger.info("Global paste ignored because target resolution failed")
+            return
+
+        action = self.rule_store.rule_action_for_target(target)
+        logger.info("Rule lookup result action=%s fingerprint=%s", action, target.fingerprint())
+        if action == ACTION_NEVER:
+            logger.info("Global paste suppressed by ACTION_NEVER")
+            return
+
+        should_paste = action == ACTION_ALWAYS or target.is_text_input_candidate()
+        logger.info("Target text-candidate=%s should_paste=%s", target.is_text_input_candidate(), should_paste)
+        if not should_paste:
+            logger.info("Global paste skipped because target is not eligible")
+            return
+
+        prompt_eligible = action is None
+        logger.info("Scheduling global paste prompt_eligible=%s", prompt_eligible)
+        self.paste_bridge.schedule_for_current_target(target, prompt_eligible)
 
     def reload_history(self, select_path: Path | None = None) -> None:
         current_path = select_path
@@ -98,6 +170,8 @@ class ClipOrbController(QObject):
             current_path = self.history[self.history_index].path
 
         self.history = self.image_store.list_images(self.config)
+        if self.history:
+            self._last_saved_record = self.history[0]
         if not self.history:
             self.history_index = -1
             self.floating_ball.set_thumbnail(create_placeholder_pixmap(), None)
@@ -128,21 +202,26 @@ class ClipOrbController(QObject):
         self.history_index -= 1
         self._render_current_image()
 
-    def toggle_ball_visibility(self) -> None:
-        self.config.floating_ball_visible = not self.config.floating_ball_visible
-        self.config_store.save(self.config)
+    def toggle_ball_visibility(self, reposition_near_cursor: bool = False, expand_on_show: bool = False) -> None:
+        was_visible = self._floating_ball_visible
+        self._floating_ball_visible = not self._floating_ball_visible
+        if not was_visible and self._floating_ball_visible:
+            if expand_on_show and self.config.floating_ball_collapsed:
+                self.floating_ball.set_collapsed(False)
+            if reposition_near_cursor:
+                self._move_ball_near_cursor()
         self._sync_visibility()
 
     def open_settings(self) -> None:
-        dialog = SettingsDialog(self.config, self.floating_ball)
-        if dialog.exec() == SettingsDialog.DialogCode.Accepted:
-            updated = dialog.build_config(self.config)
-            self.config = updated
-            Path(self.config.save_dir).mkdir(parents=True, exist_ok=True)
-            self.image_store.prune_images(self.config)
-            self.config_store.save(self.config)
-            self.reload_history()
-            self._sync_visibility()
+        dialog = SettingsDialog(
+            self.config,
+            self.rule_store.list_rules(),
+            on_save=self._save_settings_payload,
+            # Keep the dialog independent from the floating ball so it does not
+            # inherit the floating ball's global QPushButton stylesheet.
+            parent=None,
+        )
+        dialog.exec()
 
     def open_save_directory(self) -> None:
         save_dir = Path(self.config.save_dir)
@@ -180,10 +259,49 @@ class ClipOrbController(QObject):
         self.clipboard.setText(str(record.path))
 
     def shutdown(self) -> None:
+        self.keyboard_monitor.stop()
         self.config_store.save(self.config)
         self.tray_icon.hide()
         self.floating_ball.close()
         self.app.quit()
+
+    def _handle_paste_request(self, request: PasteRequest) -> None:
+        logger.info(
+            "Handling paste request path=%s exists=%s prompt_eligible=%s",
+            request.path,
+            request.path.exists(),
+            request.prompt_eligible,
+        )
+        if not request.path.exists():
+            logger.info("Paste request aborted because path does not exist")
+            return
+        if not inject_text(str(request.path), request.target):
+            logger.info("Paste request aborted because inject_text returned False")
+            return
+        logger.info("Paste request injected successfully")
+        if request.prompt_eligible:
+            self._maybe_prompt_rule(request.target)
+
+    def _maybe_prompt_rule(self, target) -> None:
+        if self._rule_prompt_open:
+            return
+
+        fingerprint = target.fingerprint()
+        now = time.monotonic()
+        cooldown_until = self._rule_prompt_cooldowns.get(fingerprint, 0.0)
+        if cooldown_until > now:
+            return
+
+        self._rule_prompt_open = True
+        try:
+            dialog = RulePromptDialog(target, self.floating_ball)
+            if dialog.exec() == dialog.DialogCode.Accepted:
+                action = dialog.selected_action()
+                if action is not None:
+                    self.rule_store.upsert_rule(target, action)
+        finally:
+            self._rule_prompt_open = False
+            self._rule_prompt_cooldowns[fingerprint] = time.monotonic() + 15.0
 
     def _render_current_image(self) -> None:
         if self.history_index < 0 or self.history_index >= len(self.history):
@@ -213,16 +331,37 @@ class ClipOrbController(QObject):
         self.config_store.save(self.config)
 
     def _sync_visibility(self) -> None:
-        if self.config.floating_ball_visible:
+        if self._floating_ball_visible:
             self.floating_ball.set_collapsed(self.config.floating_ball_collapsed)
             self.floating_ball.show()
         else:
             self.floating_ball.hide()
-        self.toggle_ball_action.setText("隐藏悬浮球" if self.config.floating_ball_visible else "显示悬浮球")
+        self.toggle_ball_action.setText("隐藏悬浮球" if self._floating_ball_visible else "显示悬浮球")
+
+    def _move_ball_near_cursor(self) -> None:
+        cursor_pos = QCursor.pos()
+        screen = QGuiApplication.screenAt(cursor_pos) or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        available = screen.availableGeometry()
+        offset = QPoint(24, -18)
+        target = cursor_pos + offset
+        ball_size = self.floating_ball.size()
+        x = max(available.left(), min(target.x(), available.right() - ball_size.width() + 1))
+        y = max(available.top(), min(target.y(), available.bottom() - ball_size.height() + 1))
+        self.floating_ball.move(x, y)
+
+    def _sync_seamless_mode(self) -> None:
+        logger.info("Sync seamless mode enabled=%s", self.config.seamless_mode_enabled)
+        self.keyboard_monitor.set_enabled(True)
 
     def _handle_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            self.toggle_ball_visibility()
+            self.toggle_ball_visibility(False, False)
+
+    def _handle_registered_hotkey(self, hotkey_text: str) -> None:
+        if hotkey_text == self._floating_ball_toggle_hotkey:
+            self.toggle_ball_visibility(True, True)
 
     def _current_record(self) -> ImageRecord | None:
         if self.history_index < 0 or self.history_index >= len(self.history):
@@ -231,6 +370,66 @@ class ClipOrbController(QObject):
 
     def _clear_clipboard_ignore(self) -> None:
         self._ignore_next_clipboard_change = False
+
+    def _clipboard_image(self) -> QImage | None:
+        mime_data = self.clipboard.mimeData()
+        if mime_data is None or not mime_data.hasImage():
+            logger.info("Clipboard probe: no image in mime data")
+            return None
+
+        image = self.clipboard.image()
+        if image.isNull():
+            pixmap = self.clipboard.pixmap()
+            if pixmap.isNull():
+                logger.info("Clipboard probe: image and pixmap are both null")
+                return None
+            image = pixmap.toImage()
+        logger.info("Clipboard probe: image available size=%sx%s", image.width(), image.height())
+        return image if not image.isNull() else None
+
+    def _latest_saved_path(self) -> Path | None:
+        if self._last_saved_record is not None and self._last_saved_record.path.exists():
+            return self._last_saved_record.path
+        if self.history:
+            return self.history[0].path
+        return None
+
+    def _apply_startup_setting(self) -> None:
+        try:
+            self.startup_manager.set_enabled(self.config.launch_at_startup)
+        except OSError as exc:
+            self.config.launch_at_startup = self.startup_manager.is_enabled()
+            QMessageBox.warning(self.floating_ball, APP_NAME, f"更新开机自启动失败：{exc}")
+
+    def _save_settings_payload(self, config: AppConfig, rules: list[TargetRule]) -> bool:
+        Path(config.save_dir).mkdir(parents=True, exist_ok=True)
+        self.image_store.prune_images(config)
+        old_hotkey = self._floating_ball_toggle_hotkey
+        current_visibility = self._floating_ball_visible
+        self.config = config
+        self.rule_store.replace_rules(rules)
+        self._apply_startup_setting()
+        self._floating_ball_visible = current_visibility
+        self._floating_ball_toggle_hotkey = self._normalize_toggle_hotkey(self.config.floating_ball_toggle_hotkey)
+        if old_hotkey != self._floating_ball_toggle_hotkey:
+            self.keyboard_monitor.unregister_hotkey(old_hotkey)
+            self.keyboard_monitor.register_hotkey(self._floating_ball_toggle_hotkey)
+        self.config_store.save(self.config)
+        self.reload_history()
+        self._sync_visibility()
+        return True
+
+    @staticmethod
+    def _normalize_toggle_hotkey(hotkey_text: str) -> str:
+        normalized = normalize_hotkey_text(hotkey_text)
+        return normalized or DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY
+
+    @staticmethod
+    def _startup_command() -> str:
+        if getattr(sys, "frozen", False):
+            return f'"{Path(sys.executable).resolve()}"'
+        entry = Path(sys.argv[0]).resolve()
+        return f'"{Path(sys.executable).resolve()}" "{entry}"'
 
 
 def run() -> int:
