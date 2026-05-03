@@ -189,6 +189,13 @@ class PasteRequest:
     prompt_eligible: bool
 
 
+@dataclass(frozen=True)
+class PasteDecision:
+    path: Path | None
+    prompt_eligible: bool
+    skip_injection: bool = False
+
+
 class StartupManager:
     def __init__(self, executable_path: str) -> None:
         self.executable_path = executable_path
@@ -376,9 +383,9 @@ class KeyboardPasteMonitor(QObject):
 class WindowsPasteBridge(QObject):
     paste_requested = Signal(object)
 
-    def __init__(self, path_supplier: Callable[[], Path | None], delay_ms: int = 180) -> None:
+    def __init__(self, decision_supplier: Callable[[], PasteDecision], delay_ms: int = 180) -> None:
         super().__init__()
-        self._path_supplier = path_supplier
+        self._decision_supplier = decision_supplier
         self._delay_ms = delay_ms
 
     def schedule_for_current_target(self, target: TargetInfo, prompt_eligible: bool) -> None:
@@ -392,12 +399,22 @@ class WindowsPasteBridge(QObject):
         QTimer.singleShot(self._delay_ms, lambda: self._emit_paste_request(target, prompt_eligible))
 
     def _emit_paste_request(self, target: TargetInfo, prompt_eligible: bool) -> None:
-        path = self._path_supplier()
+        decision = self._decision_supplier()
+        if decision.skip_injection:
+            logger.info("Paste request skipped because current clipboard source should use native paste")
+            return
+        path = decision.path
         if path is None or not path.exists():
-            logger.info("Paste request skipped because latest path is unavailable")
+            logger.info("Paste request skipped because resolved path is unavailable")
             return
         logger.info("Paste request emitted path=%s", path)
-        self.paste_requested.emit(PasteRequest(target=target, path=path, prompt_eligible=prompt_eligible))
+        self.paste_requested.emit(
+            PasteRequest(
+                target=target,
+                path=path,
+                prompt_eligible=prompt_eligible and decision.prompt_eligible,
+            )
+        )
 
 
 class ForegroundTargetResolver:

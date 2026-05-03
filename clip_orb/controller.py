@@ -19,10 +19,16 @@ from .icons import create_placeholder_pixmap, create_tray_icon, load_app_icon
 from .rule_prompt_dialog import RulePromptDialog
 from .rules import ACTION_ALWAYS, ACTION_NEVER, RuleStore, TargetRule
 from .settings_dialog import SettingsDialog
-from .storage import ImageRecord, ImageStore
+from .storage import (
+    SOURCE_CLIPBOARD_IMAGE,
+    SOURCE_EXPLORER_FILE,
+    ImageRecord,
+    ImageStore,
+)
 from .windows_integration import (
     ForegroundTargetResolver,
     KeyboardPasteMonitor,
+    PasteDecision,
     PasteRequest,
     StartupManager,
     WindowsPasteBridge,
@@ -43,6 +49,16 @@ class ClipboardImageSource:
             return "clipboard image data"
         return f"clipboard file {self.file_path}"
 
+    @property
+    def source_type(self) -> str:
+        if self.file_path is not None:
+            return SOURCE_EXPLORER_FILE
+        return SOURCE_CLIPBOARD_IMAGE
+
+    @property
+    def original_path(self) -> Path | None:
+        return self.file_path
+
 
 class ClipOrbController(QObject):
     def __init__(self, app: QApplication) -> None:
@@ -56,6 +72,7 @@ class ClipOrbController(QObject):
         self.history_index = -1
         self._ignore_next_clipboard_change = False
         self._last_saved_record: ImageRecord | None = None
+        self._last_clipboard_source: ClipboardImageSource | None = None
         self._rule_prompt_open = False
         self._rule_prompt_cooldowns: dict[tuple[str, str], float] = {}
         self._floating_ball_visible = self.config.show_floating_ball_on_startup
@@ -104,7 +121,7 @@ class ClipOrbController(QObject):
         self.keyboard_monitor.register_hotkey(PASTE_HOTKEY)
         self._floating_ball_toggle_hotkey = self._normalize_toggle_hotkey(self.config.floating_ball_toggle_hotkey)
         self.keyboard_monitor.register_hotkey(self._floating_ball_toggle_hotkey)
-        self.paste_bridge = WindowsPasteBridge(self._latest_saved_path)
+        self.paste_bridge = WindowsPasteBridge(self._latest_paste_decision)
         self.paste_bridge.paste_requested.connect(self._handle_paste_request)
         self.keyboard_monitor.start()
 
@@ -127,7 +144,13 @@ class ClipOrbController(QObject):
             logger.info("Clipboard change ignored because clipboard has no image")
             return
 
-        record = self.image_store.save_new_image(source.image, self.config)
+        record = self.image_store.save_new_image(
+            source.image,
+            self.config,
+            source_type=source.source_type,
+            original_path=source.original_path,
+        )
+        self._last_clipboard_source = source
         if record is None:
             logger.info("Clipboard image save skipped or failed")
             return
@@ -149,7 +172,13 @@ class ClipOrbController(QObject):
             logger.info("Global paste ignored because clipboard has no image")
             return
 
-        record = self.image_store.ensure_image_saved(source.image, self.config)
+        record = self.image_store.ensure_image_saved(
+            source.image,
+            self.config,
+            source_type=source.source_type,
+            original_path=source.original_path,
+        )
+        self._last_clipboard_source = source
         if record is None:
             logger.info("Global paste ignored because ensure_image_saved returned no record")
             return
@@ -445,6 +474,28 @@ class ClipOrbController(QObject):
         if self.history:
             return self.history[0].path
         return None
+
+    def _latest_paste_decision(self) -> PasteDecision:
+        source = self._last_clipboard_source
+        current_source = self._clipboard_image_source()
+        if current_source is not None:
+            source = current_source
+            self._last_clipboard_source = current_source
+        if source is None:
+            path = self._latest_saved_path()
+            return PasteDecision(path=path, prompt_eligible=path is not None, skip_injection=False)
+
+        original_path = source.original_path
+        if original_path is not None and original_path.exists():
+            return PasteDecision(path=None, prompt_eligible=False, skip_injection=True)
+
+        if original_path is not None:
+            managed_path = self.image_store.find_managed_path_for_original_path(self.config, original_path)
+            if managed_path is not None:
+                return PasteDecision(path=managed_path, prompt_eligible=True, skip_injection=False)
+
+        path = self._latest_saved_path()
+        return PasteDecision(path=path, prompt_eligible=path is not None, skip_injection=False)
 
     def _apply_startup_setting(self) -> None:
         try:

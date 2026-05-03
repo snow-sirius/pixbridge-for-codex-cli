@@ -22,6 +22,8 @@ It is designed for workflows where screenshots, copied images, and image-file pa
 - Global hotkey to show or hide the floating orb
 - Configurable history limit with automatic cleanup
 - Seamless mode for apps that accept file paths but do not accept direct image paste
+- Smart fallback to managed paths when the original copied image file no longer exists
+- Metadata index for managed images, including original source-file linkage
 - Rule learning for paste targets: always paste path, never paste path, or ask again later
 - Tray menu, startup option, and settings UI
 
@@ -34,15 +36,16 @@ Many Windows apps do not behave consistently with pasted images:
 - Some apps fail when the original copied file is moved or deleted
 
 ClipOrb solves this by turning clipboard images into managed files in its own save directory.  
-That means the floating window, history list, drag-out behavior, and seamless path paste all point to stable managed files instead of temporary or external source paths.
+That means the floating window, history list, drag-out behavior, and managed-path fallback all point to stable local files instead of temporary or external source paths.
 
 ## How It Works
 
 1. ClipOrb watches for clipboard changes in the background.
-2. If the clipboard contains an image, it saves it into the configured directory.
-3. If the clipboard contains a copied local image file from Windows Explorer, ClipOrb imports it into the same managed directory instead of relying on the original file path.
-4. The app keeps only the most recent `N` images and automatically removes older ones.
-5. The floating orb always works against the managed local history.
+2. If the clipboard contains image data, it saves the image into the configured directory.
+3. If the clipboard contains a copied local image file from Windows Explorer, ClipOrb imports that image into the same managed directory instead of relying on the original file path for history and preview.
+4. ClipOrb writes a metadata index file, `clip_orb_index.json`, alongside the managed images to record source type and original file linkage.
+5. The app keeps only the most recent `N` images and automatically removes older files and their matching metadata entries.
+6. The floating orb always works against the managed local history.
 
 Duplicate detection is content-based for consecutive saves, so copying the exact same image twice in a row does not create a duplicate history item.
 
@@ -55,11 +58,14 @@ Behavior:
 1. Detect global `Ctrl+V`
 2. Check whether the clipboard currently contains an image
 3. Allow the original paste action to proceed
-4. If the current target looks like a text-input context, inject the managed local image path afterward
-5. Optionally learn a rule for that target
+4. If the clipboard came from an existing local image file and that original path is still valid, ClipOrb does not inject anything, so the system-native paste handles it by itself
+5. If the original image path is no longer valid, ClipOrb falls back to the managed local copy recorded in `clip_orb_index.json`
+6. If the clipboard is regular bitmap image data without an original file path, ClipOrb injects the managed local image path when the current target looks like a text-input context
+7. Optionally learn a rule for that target
 
 Notes:
 
+- This avoids double paste in CLI-style inputs that would otherwise receive both the original file path and the managed fallback path
 - Non-text targets such as folders or the desktop are ignored
 - Detection is heuristic-based and intentionally conservative
 - If you do not want this behavior, seamless mode can be disabled in settings
@@ -89,6 +95,7 @@ tool12/
 ├─ build_exe.bat
 ├─ requirements.txt
 ├─ README.md
+├─ README.zh-CN.md
 ├─ img/
 │  ├─ logo.png
 │  └─ logo.ico
@@ -105,6 +112,11 @@ tool12/
    ├─ storage.py
    └─ windows_integration.py
 ```
+
+Runtime-managed output inside the configured save directory includes:
+
+- image files such as `clip_20260503_....png`
+- metadata index file `clip_orb_index.json`
 
 ## Requirements
 
@@ -147,11 +159,13 @@ dist\ClipOrb.exe
 
 ## Current Status
 
-Implemented today in this version:
+Implemented in the current version:
 
 - managed import for copied existing image files from Windows Explorer
+- metadata index for managed image history and original-path tracking
+- seamless-mode skip logic to avoid double paste when the original file path is still valid
+- fallback to the managed copy when the original file has been removed
 - unified icon usage from `img/logo.png`
-- rebuilt Windows executable with updated icon assets
 
 ## License
 
