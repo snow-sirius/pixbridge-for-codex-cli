@@ -1,52 +1,87 @@
-﻿# ClipOrb
+# ClipOrb
 
-一个面向 Windows 的剪贴板图片后台监听与悬浮球工具。
+[English](./README.md) | [简体中文](./README.zh-CN.md)
 
-它的核心行为是：当截图软件或 `Ctrl+C` 把图片写入系统剪贴板后，程序会在后台自动把图片保存到指定目录。你可以配置程序启动时是否自动显示桌面右上角附近的悬浮球，也可以通过全局快捷键随时直接显示或关闭悬浮窗；另外还能开启“无感模式”，在文本输入类目标里检测 `Ctrl+V` 后，在普通图片粘贴失败的场景下自动补贴最近图片的本地路径。
+Clipboard image capture, managed history, and floating access for Windows.  
+by **snowsirius**
 
-## 已实现能力
+ClipOrb is a lightweight Windows tray utility that watches clipboard images in the background, saves them into a managed local folder, and lets you quickly reuse recent images through a floating orb UI.
 
-- 托盘图标与右键菜单
-- 悬浮球显示/隐藏切换
-- 全局快捷键显示/关闭悬浮窗，默认 `Ctrl+Shift+Z`
-- 启动后后台监听系统剪贴板图片变化
-- 自动保存图片到指定目录
-- 最多保留最近 `N` 张图片，超出后自动删除旧图
-- 悬浮球内上一张/下一张历史切换
-- 通过拖拽缩略图把本地图片文件路径传给外部程序
-- 设置窗口：保存目录、最大保留数量、启动时是否显示悬浮窗、悬浮窗快捷键
-- 开机自启动开关
-- 无感模式开关
-- 设置界面与规则提示卡片化样式
-- 规则学习：补贴后可记录“默认补贴 / 默认不补贴 / 不再提醒”目标
+It is designed for workflows where screenshots, copied images, and image-file pastes need a stable local path, predictable history, and fast access across different apps.
 
-## 无感模式说明
+## Features
 
-无感模式的目标是兼容“支持文件路径输入但不支持图片直接粘贴”的输入框，例如部分 CLI 类 AI 输入框。
+- Background clipboard image monitoring
+- Automatic image saving into a managed local directory
+- Unified management for screenshots and copied existing image files
+- Floating orb with thumbnail preview and recent-history navigation
+- Drag the current image out as a local file
+- Copy current image back to clipboard
+- Copy managed local image path
+- Open the current image in Windows Explorer
+- Global hotkey to show or hide the floating orb
+- Configurable history limit with automatic cleanup
+- Seamless mode for apps that accept file paths but do not accept direct image paste
+- Rule learning for paste targets: always paste path, never paste path, or ask again later
+- Tray menu, startup option, and settings UI
 
-工作方式：
+## Why ClipOrb
 
-1. 检测全局 `Ctrl+V`
-2. 判断当前系统剪贴板是否为图片
-3. 等待 `Ctrl` 和 `V` 抬起，避免把路径字符误当成控制组合键
-4. 先放行原始粘贴动作
-5. 当目标属于文本输入类窗口时，延迟补贴最近保存图片的本地路径
-5. 若这是第一次对该类目标执行补贴，可弹窗询问是否把它加入默认规则
+Many Windows apps do not behave consistently with pasted images:
 
-说明：
+- Some apps accept bitmap paste directly
+- Some apps only accept local file paths
+- Some apps fail when the original copied file is moved or deleted
 
-- 文件夹、桌面等明显非文本目标不会补贴路径
-- Chromium 富文本容器已改为更保守判定，不再默认一律补贴
-- 是否补贴属于启发式判断，不保证所有应用都完全准确
-- 如担心兼容性影响，可以直接关闭无感模式，仅使用悬浮窗输出图片
+ClipOrb solves this by turning clipboard images into managed files in its own save directory.  
+That means the floating window, history list, drag-out behavior, and seamless path paste all point to stable managed files instead of temporary or external source paths.
 
-规则提示说明：
+## How It Works
 
-- `设为默认补贴`：保存为该类目标默认补贴路径
-- `设为不补贴`：保存为该类目标默认不补贴
-- `暂时忽略`：仅忽略当前提示，不写入强制补贴规则
+1. ClipOrb watches for clipboard changes in the background.
+2. If the clipboard contains an image, it saves it into the configured directory.
+3. If the clipboard contains a copied local image file from Windows Explorer, ClipOrb imports it into the same managed directory instead of relying on the original file path.
+4. The app keeps only the most recent `N` images and automatically removes older ones.
+5. The floating orb always works against the managed local history.
 
-## 项目结构
+Duplicate detection is content-based for consecutive saves, so copying the exact same image twice in a row does not create a duplicate history item.
+
+## Seamless Mode
+
+Seamless mode is meant for targets that accept text or file paths but do not support direct image paste well, such as some terminal-based AI tools or custom input boxes.
+
+Behavior:
+
+1. Detect global `Ctrl+V`
+2. Check whether the clipboard currently contains an image
+3. Allow the original paste action to proceed
+4. If the current target looks like a text-input context, inject the managed local image path afterward
+5. Optionally learn a rule for that target
+
+Notes:
+
+- Non-text targets such as folders or the desktop are ignored
+- Detection is heuristic-based and intentionally conservative
+- If you do not want this behavior, seamless mode can be disabled in settings
+
+## Interface
+
+ClipOrb includes:
+
+- A tray icon and context menu
+- A floating orb that can be shown on startup or toggled with a global hotkey
+- Thumbnail preview for the current image
+- Previous and next navigation through image history
+- Settings for save directory, history size, startup, seamless mode, and hotkey
+
+## Tech Stack
+
+- Python 3.13
+- PySide6
+- PyInstaller
+- Windows clipboard and input integration
+
+## Project Structure
 
 ```text
 tool12/
@@ -54,6 +89,9 @@ tool12/
 ├─ build_exe.bat
 ├─ requirements.txt
 ├─ README.md
+├─ img/
+│  ├─ logo.png
+│  └─ logo.ico
 ├─ scripts/
 │  └─ build_exe.ps1
 └─ clip_orb/
@@ -68,22 +106,53 @@ tool12/
    └─ windows_integration.py
 ```
 
-## 本地运行
+## Requirements
+
+- Windows 10 or Windows 11
+- Python 3.13 recommended
+
+Install dependencies:
+
+```powershell
+pip install -r requirements.txt
+```
+
+## Run Locally
 
 ```powershell
 cd D:\codes\202603\tool12
 python main.py
 ```
 
-## 打包为 exe
+## Build
+
+Build the Windows executable with:
 
 ```powershell
 cd D:\codes\202603\tool12
 .\build_exe.bat
 ```
 
-默认会走 `PyInstaller --onefile --windowed`。
+The build script will:
 
-生成结果通常在：
+- package the app with `PyInstaller`
+- embed the application icon
+- include the runtime image asset from `img/logo.png`
 
-- `dist\ClipOrb.exe`
+The generated executable is typically:
+
+```text
+dist\ClipOrb.exe
+```
+
+## Current Status
+
+Implemented today in this version:
+
+- managed import for copied existing image files from Windows Explorer
+- unified icon usage from `img/logo.png`
+- rebuilt Windows executable with updated icon assets
+
+## License
+
+No license file is included yet. Add one before public open-source distribution if you want others to reuse the code under explicit terms.
