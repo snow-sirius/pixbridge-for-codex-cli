@@ -2,10 +2,12 @@
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
-Clipboard image capture, managed history, and floating access for Windows.  
+Windows clipboard image bridge for Codex CLI, Claude Code, and screenshot-heavy workflows.  
 by **snowsirius**
 
 PixBridge is a lightweight Windows tray utility that watches clipboard images in the background, saves them into a managed local folder, and lets you quickly reuse recent images through a floating orb UI.
+
+Seamless mode is enabled by default. Even without opening the floating orb, PixBridge enhances `Ctrl+V` by turning clipboard images into usable local file paths in compatible CLI input boxes, making screenshots work more naturally in Codex CLI and Claude Code.
 
 It is designed for workflows where screenshots, copied images, and image-file pastes need a stable local path, predictable history, and fast access across different apps.
 
@@ -16,12 +18,13 @@ The original motivation behind PixBridge was simple: make screenshots from Windo
 - Background clipboard image monitoring
 - Automatic image saving into a managed local directory
 - Unified management for screenshots and copied existing image files
+- Seamless mode enabled by default to enhance `Ctrl+V` for compatible CLI input boxes, even when the floating orb is not in use
 - Floating orb with thumbnail preview and recent-history navigation
+- Quick floating-orb toggle with `Ctrl+Shift+Z` by default, with a customizable hotkey in settings
 - Drag the current image out as a local file
 - Copy current image back to clipboard
 - Copy managed local image path
 - Open the current image in Windows Explorer
-- Global hotkey to show or hide the floating orb
 - Configurable history limit with automatic cleanup
 - Seamless mode for apps that accept file paths but do not accept direct image paste
 - Smart fallback to managed paths when the original copied image file no longer exists
@@ -38,7 +41,7 @@ Many Windows apps do not behave consistently with pasted images:
 - Some apps fail when the original copied file is moved or deleted
 
 PixBridge solves this by turning clipboard images into managed files in its own save directory.  
-That means the floating window, history list, drag-out behavior, and managed-path fallback all point to stable local files instead of temporary or external source paths.
+That means the default `Ctrl+V` enhancement, floating window, history list, drag-out behavior, and managed-path fallback all point to stable local files instead of temporary or external source paths.
 
 ## How It Works
 
@@ -53,7 +56,7 @@ Duplicate detection is content-based for consecutive saves, so copying the exact
 
 ## Seamless Mode
 
-Seamless mode is meant for targets that accept text or file paths but do not support direct image paste well, such as some terminal-based AI tools or custom input boxes.
+Seamless mode is meant for targets that accept text or file paths but do not support direct image paste well, such as Codex CLI, Claude Code, other terminal-based AI tools, or custom input boxes.
 
 Behavior:
 
@@ -67,6 +70,7 @@ Behavior:
 
 Notes:
 
+- Seamless mode is enabled by default, so you can benefit from the `Ctrl+V` enhancement even when the floating orb stays hidden
 - This avoids double paste in CLI-style inputs that would otherwise receive both the original file path and the managed fallback path
 - Non-text targets such as folders or the desktop are ignored
 - Detection is heuristic-based and intentionally conservative
@@ -77,7 +81,8 @@ Notes:
 PixBridge includes:
 
 - A tray icon and context menu
-- A floating orb that can be shown on startup or toggled with a global hotkey
+- A floating orb that can be shown on startup or toggled with `Ctrl+Shift+Z` by default
+- A customizable hotkey for quickly showing or hiding the floating orb
 - Thumbnail preview for the current image
 - Previous and next navigation through image history
 - Settings for save directory, history size, startup, seamless mode, and hotkey
