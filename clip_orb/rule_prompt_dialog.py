@@ -11,7 +11,7 @@ class RulePromptDialog(QDialog):
     def __init__(self, target: TargetInfo, parent=None) -> None:
         super().__init__(parent)
         self._selected_action: str | None = None
-        self.setWindowTitle("ClipOrb 规则提示")
+        self.setWindowTitle("PixBridge 规则提示")
         self.setModal(True)
         self.resize(540, 320)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)

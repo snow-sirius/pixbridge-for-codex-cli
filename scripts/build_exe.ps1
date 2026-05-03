@@ -30,7 +30,7 @@ $PyInstallerArgs = @(
     "--noconfirm",
     "--clean",
     "--windowed",
-    "--name", "ClipOrb",
+    "--name", "PixBridge",
     "--paths", $ProjectRoot,
     "--icon", $LogoIco,
     "--add-data", "$LogoPng;img",

@@ -60,7 +60,7 @@ class ClipboardImageSource:
         return self.file_path
 
 
-class ClipOrbController(QObject):
+class PixBridgeController(QObject):
     def __init__(self, app: QApplication) -> None:
         super().__init__()
         self.app = app
@@ -545,6 +545,6 @@ def run() -> int:
         QMessageBox.critical(None, APP_NAME, "当前系统不可用系统托盘，程序无法启动。")
         return 1
 
-    controller = ClipOrbController(app)
+    controller = PixBridgeController(app)
     app.aboutToQuit.connect(lambda: controller.config_store.save(controller.config))
     return app.exec()

@@ -14,7 +14,7 @@ from .hotkeys import HotkeySpec, hotkey_spec_from_text
 
 
 if sys.platform != "win32":
-    raise RuntimeError("ClipOrb Windows integration only supports win32")
+    raise RuntimeError("PixBridge Windows integration only supports win32")
 
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -44,7 +44,7 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 MAX_CLASS_NAME = 256
 MAX_PATH = 1024
 REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-REG_VALUE_NAME = "ClipOrb"
+REG_VALUE_NAME = "PixBridge"
 HKEY_CURRENT_USER = wintypes.HKEY(0x80000001)
 REG_SZ = 1
 ERROR_SUCCESS = 0

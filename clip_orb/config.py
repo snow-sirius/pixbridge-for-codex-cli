@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .hotkeys import DEFAULT_FLOATING_BALL_TOGGLE_HOTKEY, normalize_hotkey_text
 
-APP_NAME = "ClipOrb"
+APP_NAME = "PixBridge"
 APP_DATA_DIR = Path(os.getenv("APPDATA", Path.home())) / APP_NAME
 CONFIG_PATH = APP_DATA_DIR / "config.json"
 DEFAULT_SAVE_DIR = Path.home() / "Pictures" / APP_NAME

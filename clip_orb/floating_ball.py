@@ -299,7 +299,7 @@ class FloatingBall(QWidget):
         self.preview_overlay = PreviewOverlay()
         self.preview_overlay.context_menu_requested.connect(self._show_context_menu)
 
-        self.setWindowTitle("ClipOrb")
+        self.setWindowTitle("PixBridge")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)

@@ -1,11 +1,11 @@
-# ClipOrb
+# PixBridge
 
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 Clipboard image capture, managed history, and floating access for Windows.  
 by **snowsirius**
 
-ClipOrb is a lightweight Windows tray utility that watches clipboard images in the background, saves them into a managed local folder, and lets you quickly reuse recent images through a floating orb UI.
+PixBridge is a lightweight Windows tray utility that watches clipboard images in the background, saves them into a managed local folder, and lets you quickly reuse recent images through a floating orb UI.
 
 It is designed for workflows where screenshots, copied images, and image-file pastes need a stable local path, predictable history, and fast access across different apps.
 
@@ -27,7 +27,7 @@ It is designed for workflows where screenshots, copied images, and image-file pa
 - Rule learning for paste targets: always paste path, never paste path, or ask again later
 - Tray menu, startup option, and settings UI
 
-## Why ClipOrb
+## Why PixBridge
 
 Many Windows apps do not behave consistently with pasted images:
 
@@ -35,15 +35,15 @@ Many Windows apps do not behave consistently with pasted images:
 - Some apps only accept local file paths
 - Some apps fail when the original copied file is moved or deleted
 
-ClipOrb solves this by turning clipboard images into managed files in its own save directory.  
+PixBridge solves this by turning clipboard images into managed files in its own save directory.  
 That means the floating window, history list, drag-out behavior, and managed-path fallback all point to stable local files instead of temporary or external source paths.
 
 ## How It Works
 
-1. ClipOrb watches for clipboard changes in the background.
+1. PixBridge watches for clipboard changes in the background.
 2. If the clipboard contains image data, it saves the image into the configured directory.
-3. If the clipboard contains a copied local image file from Windows Explorer, ClipOrb imports that image into the same managed directory instead of relying on the original file path for history and preview.
-4. ClipOrb writes a metadata index file, `clip_orb_index.json`, alongside the managed images to record source type and original file linkage.
+3. If the clipboard contains a copied local image file from Windows Explorer, PixBridge imports that image into the same managed directory instead of relying on the original file path for history and preview.
+4. PixBridge writes a metadata index file, `clip_orb_index.json`, alongside the managed images to record source type and original file linkage.
 5. The app keeps only the most recent `N` images and automatically removes older files and their matching metadata entries.
 6. The floating orb always works against the managed local history.
 
@@ -58,9 +58,9 @@ Behavior:
 1. Detect global `Ctrl+V`
 2. Check whether the clipboard currently contains an image
 3. Allow the original paste action to proceed
-4. If the clipboard came from an existing local image file and that original path is still valid, ClipOrb does not inject anything, so the system-native paste handles it by itself
-5. If the original image path is no longer valid, ClipOrb falls back to the managed local copy recorded in `clip_orb_index.json`
-6. If the clipboard is regular bitmap image data without an original file path, ClipOrb injects the managed local image path when the current target looks like a text-input context
+4. If the clipboard came from an existing local image file and that original path is still valid, PixBridge does not inject anything, so the system-native paste handles it by itself
+5. If the original image path is no longer valid, PixBridge falls back to the managed local copy recorded in `clip_orb_index.json`
+6. If the clipboard is regular bitmap image data without an original file path, PixBridge injects the managed local image path when the current target looks like a text-input context
 7. Optionally learn a rule for that target
 
 Notes:
@@ -72,7 +72,7 @@ Notes:
 
 ## Interface
 
-ClipOrb includes:
+PixBridge includes:
 
 - A tray icon and context menu
 - A floating orb that can be shown on startup or toggled with a global hotkey
@@ -154,7 +154,7 @@ The build script will:
 The generated executable is typically:
 
 ```text
-dist\ClipOrb.exe
+dist\PixBridge.exe
 ```
 
 ## Current Status

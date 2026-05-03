@@ -83,7 +83,7 @@ class SettingsDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("ClipOrb 设置")
+        self.setWindowTitle("PixBridge 设置")
         self.setModal(True)
         self.resize(860, 560)
         self.setObjectName("settingsDialog")
@@ -221,7 +221,7 @@ class SettingsDialog(QDialog):
         panel = QFrame(self)
         panel.setObjectName("panel")
 
-        hero_title = QLabel("ClipOrb 偏好设置")
+        hero_title = QLabel("PixBridge 偏好设置")
         hero_title.setObjectName("heroTitle")
 
         hero_body = QLabel("管理保存目录、运行方式和规则决策。规则页可以把不同窗口的补贴策略统一收口，避免反复弹窗。")
