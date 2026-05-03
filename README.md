@@ -9,6 +9,8 @@ PixBridge is a lightweight Windows tray utility that watches clipboard images in
 
 It is designed for workflows where screenshots, copied images, and image-file pastes need a stable local path, predictable history, and fast access across different apps.
 
+The original motivation behind PixBridge was simple: make screenshots from Windows snipping tools immediately usable inside Codex and Claude Code without forcing you to choose a save path first, then open a folder later, and finally drag the file into the target tool.
+
 ## Features
 
 - Background clipboard image monitoring

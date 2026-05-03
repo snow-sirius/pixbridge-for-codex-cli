@@ -1,0 +1,7 @@
+build/
+dist/
+__pycache__/
+clip_orb/__pycache__/
+*.pyc
+.codex-write-test
+Thumbs.db

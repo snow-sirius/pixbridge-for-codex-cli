@@ -29,16 +29,7 @@ print(f"generated {ico_path}")
 $PyInstallerArgs = @(
     "--noconfirm",
     "--clean",
-    "--windowed",
-    "--name", "PixBridge",
-    "--paths", $ProjectRoot,
-    "--icon", $LogoIco,
-    "--add-data", "$LogoPng;img",
-    $EntryPoint
+    (Join-Path $ProjectRoot "PixBridge.spec")
 )
-
-if ($OneFile) {
-    $PyInstallerArgs += "--onefile"
-}
 
 python -m PyInstaller @PyInstallerArgs

@@ -1,11 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 a = Analysis(
-    ['D:\\codes\\202603\\tool12\\main.py'],
-    pathex=['D:\\codes\\202603\\tool12'],
+    [str(PROJECT_ROOT / 'main.py')],
+    pathex=[str(PROJECT_ROOT)],
     binaries=[],
-    datas=[('D:\\codes\\202603\\tool12\\img\\\\logo.png', 'img')],
+    datas=[(str(PROJECT_ROOT / 'img' / 'logo.png'), 'img')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,5 +39,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:\\codes\\202603\\tool12\\img\\logo.ico'],
+    icon=[str(PROJECT_ROOT / 'img' / 'logo.ico')],
 )
